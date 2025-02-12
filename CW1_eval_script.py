@@ -6,6 +6,7 @@ from sklearn.model_selection import train_test_split
 # Set seed
 np.random.seed(123)
 
+
 # Import training data
 df = pd.read_csv('CW1_train.csv')
 
