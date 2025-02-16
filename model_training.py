@@ -2,18 +2,37 @@ import sys
 import logging
 import pandas as pd
 import numpy as np
+
 from sklearn.model_selection import GridSearchCV
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
-from sklearn.linear_model import Ridge
+
+# Import linear models and others
+from sklearn.linear_model import Ridge, Lasso, ElasticNet
+from sklearn.svm import SVR
 from sklearn.ensemble import RandomForestRegressor
 from xgboost import XGBRegressor
 from sklearn.neural_network import MLPRegressor
 import joblib
 
+# Try to import LightGBM and CatBoost
+try:
+    import lightgbm as lgb
+    LIGHTGBM_AVAILABLE = True
+except ImportError:
+    LIGHTGBM_AVAILABLE = False
+    logging.warning("LightGBM is not installed; skipping its evaluation.")
+
+try:
+    from catboost import CatBoostRegressor
+    CATBOOST_AVAILABLE = True
+except ImportError:
+    CATBOOST_AVAILABLE = False
+    logging.warning("CatBoost is not installed; skipping its evaluation.")
+
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
-# Try importing preprocessing functions from data_preprocessing.py
+# Import preprocessing functions
 try:
     from data_preprocessing import load_data, preprocess_data, final_split
 except ImportError:
@@ -24,17 +43,19 @@ except ImportError:
 def train_and_evaluate_model(model, param_grid, X_train, y_train, X_test, y_test, model_name, cv=5):
     """
     Performs hyperparameter tuning with GridSearchCV on the given model,
-    refits on the entire training set with the best parameters, predicts on X_test,
+    refits on the full training set with the best parameters, predicts on X_test,
     and computes evaluation metrics (R², MAE, MSE).
+
     Parameters:
-        model: The regression model instance.
+        model: Regression model instance.
         param_grid (dict): Hyperparameter grid for tuning.
         X_train, y_train: Training data.
         X_test, y_test: Test data.
         model_name (str): Name of the model (for logging).
         cv (int): Number of cross-validation folds.
+
     Returns:
-        dict: A dictionary with keys 'best_params', 'cv_scores', 'R2', 'MAE', 'MSE'.
+        dict: Results dictionary containing best parameters, CV score, and test metrics.
     """
     logging.info(f"Starting grid search for {model_name} ...")
     grid = GridSearchCV(model, param_grid, cv=cv, scoring='r2', n_jobs=-1)
@@ -42,15 +63,14 @@ def train_and_evaluate_model(model, param_grid, X_train, y_train, X_test, y_test
 
     best_model = grid.best_estimator_
     logging.info(f"{model_name}: Best parameters: {grid.best_params_}")
-    logging.info(f"{model_name}: Best cross-validation R²: {grid.best_score_:.4f}")
+    logging.info(f"{model_name}: Best CV R²: {grid.best_score_:.4f}")
 
-    # IMPORTANT: For this step we need to see the output first.
+    # Print results for manual inspection
     print(f"*** {model_name} GridSearchCV Completed ***")
     print(f"Best parameters for {model_name}: {grid.best_params_}")
-    print(f"Best CV R² for {model_name}: {grid.best_score_:.4f}")
-    print("Please check the output above and note the best parameters before proceeding.\n")
+    print(f"Best CV R² for {model_name}: {grid.best_score_:.4f}\n")
 
-    # Refit best model on full training set and predict on test set
+    # Refit on the full training set and predict on the test set
     best_model.fit(X_train, y_train)
     y_pred = best_model.predict(X_test)
 
@@ -74,15 +94,17 @@ def run_model_training(encoding_type):
     """
     Loads raw data, preprocesses it using the specified encoding type,
     splits the data, and then trains and evaluates all models.
+
     Parameters:
         encoding_type (str): Either "one-hot" or "ordinal".
+
     Returns:
         List of results dictionaries for each model.
     """
     # Load raw data
     df_raw = load_data('CW1_train.csv')
 
-    # Preprocess the data using the chosen encoding method
+    # Preprocess data with the selected encoding
     logging.info(f"=== Preprocessing with {encoding_type} encoding ===")
     df_processed = preprocess_data(df_raw.copy(), scale_numeric=True, encoding_type=encoding_type)
     logging.info(f"{encoding_type.capitalize()} encoded dataset shape: {df_processed.shape}")
@@ -94,6 +116,9 @@ def run_model_training(encoding_type):
     # Define parameter grids for each model
     param_grids = {
         'Ridge': {'alpha': [0.01, 0.1, 1.0, 10]},
+        'Lasso': {'alpha': [0.001, 0.01, 0.1, 1.0]},
+        'ElasticNet': {'alpha': [0.001, 0.01, 0.1, 1.0], 'l1_ratio': [0.1, 0.5, 0.9]},
+        'SVR': {'C': [0.1, 1, 10], 'gamma': ['scale', 'auto'], 'kernel': ['rbf']},
         'RandomForest': {
             'n_estimators': [100, 300],
             'max_depth': [5, 10, None],
@@ -111,13 +136,38 @@ def run_model_training(encoding_type):
         }
     }
 
-    # Initialize models with sensible defaults
+    # Add LightGBM parameter grid if available
+    if LIGHTGBM_AVAILABLE:
+        param_grids['LightGBM'] = {
+            'num_leaves': [31, 63],
+            'n_estimators': [100, 300],
+            'learning_rate': [0.01, 0.1]
+        }
+
+    # Add CatBoost parameter grid if available
+    if CATBOOST_AVAILABLE:
+        param_grids['CatBoost'] = {
+            'iterations': [100, 300],
+            'depth': [3, 6],
+            'learning_rate': [0.01, 0.1],
+            'loss_function': ['RMSE']
+        }
+
+    # Initialize model instances with default parameters
     models = {
         'Ridge': Ridge(),
+        'Lasso': Lasso(),
+        'ElasticNet': ElasticNet(),
+        'SVR': SVR(),
         'RandomForest': RandomForestRegressor(random_state=123),
         'XGBoost': XGBRegressor(random_state=123, objective='reg:squarederror', verbosity=0),
         'MLP': MLPRegressor(max_iter=500, random_state=123)
     }
+
+    if LIGHTGBM_AVAILABLE:
+        models['LightGBM'] = lgb.LGBMRegressor(random_state=123)
+    if CATBOOST_AVAILABLE:
+        models['CatBoost'] = CatBoostRegressor(random_state=123, verbose=0)
 
     results_list = []
 
@@ -132,23 +182,19 @@ def run_model_training(encoding_type):
 
 
 def main():
-    # We will run the training for both encoding variants.
+    # Run training for both encoding variants
     results = {}
 
     for encoding in ['one-hot', 'ordinal']:
         logging.info(f"##### Starting model training for encoding: {encoding} #####")
         results[encoding] = run_model_training(encoding)
 
-        # For this step we need to see the output first.
         print(f"\n=== Results for {encoding} encoding ===")
         for res in results[encoding]:
             print(res)
-        print("\nPlease review the above results for the {0} encoding variant.".format(encoding))
-        print("If further adjustments are needed, note them and then continue to the next encoding.\n")
+        print(f"\nPlease review the above results for the {encoding} encoding variant.\n")
 
-    # Step 6.8: Model Selection & Next Steps
-    # Compare the test set performance across models and encodings.
-    # (For now, the script prints the results. Please check which model (and encoding) yields the highest R².)
+    # Final comparison across all models and encodings
     print("##### Final Model Comparison #####")
     comparison = []
     for encoding, res_list in results.items():
@@ -162,11 +208,7 @@ def main():
             })
     df_comparison = pd.DataFrame(comparison)
     print(df_comparison)
-    print("\nFor this step we need to see the output first. Please review the comparison table above and then provide:")
-    print(" - Which model and encoding variant achieved the highest R² on the test set?")
-    print(" - Any additional insights from the MAE/MSE values that might inform further tuning.")
-    print(
-        "\nOnce you have this information, we can proceed with final model selection and possible ensembling/stacking.")
+    print("\nReview the comparison above and decide which model and encoding variant achieved the highest R².\n")
 
     logging.info("Model training and evaluation completed.")
 

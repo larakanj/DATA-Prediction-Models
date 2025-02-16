@@ -3,13 +3,13 @@ import logging
 import pandas as pd
 import numpy as np
 import joblib
-from xgboost import XGBRegressor
+from catboost import CatBoostRegressor  # <-- CatBoost import
 
 # Import preprocessing functions from our training pipeline
 try:
     from data_preprocessing import load_data, preprocess_data
 except ImportError:
-    logging.error("Could not import functions from train_model.py. Ensure it is in the same directory.")
+    logging.error("Could not import functions from data_preprocessing.py. Ensure it is in the same directory.")
     sys.exit(1)
 
 # Configure logging
@@ -18,12 +18,15 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 
 def retrain_final_model(df_train, encoding_type="one-hot"):
     """
-    Retrains the best model (XGBoost) on the full training dataset.
+    Retrains the best model (CatBoost) on the full training dataset using the best hyperparameters
+    found during grid search.
+
     Parameters:
         df_train (pd.DataFrame): Full training dataset.
-        encoding_type (str): "one-hot" or "ordinal" (we use one-hot based on our evaluation).
+        encoding_type (str): "one-hot" or "ordinal" (here we use "one-hot" since it gave the best performance).
+
     Returns:
-        XGBRegressor: The retrained XGBoost model.
+        CatBoostRegressor: The retrained CatBoost model.
         pd.DataFrame: The fully preprocessed training DataFrame.
     """
     # Preprocess training data using the selected encoding variant
@@ -33,28 +36,36 @@ def retrain_final_model(df_train, encoding_type="one-hot"):
     X = df_processed.drop(columns=['outcome'])
     y = df_processed['outcome']
 
-    # Initialize and train the XGBoost model with best hyperparameters
-    model = XGBRegressor(learning_rate=0.1, max_depth=3, n_estimators=100,
-                         random_state=123, objective='reg:squarederror', verbosity=0)
+    # Initialize and train the CatBoost model with best hyperparameters from your grid search
+    model = CatBoostRegressor(
+        depth=3,
+        iterations=100,
+        learning_rate=0.1,
+        loss_function='RMSE',
+        random_state=123,
+        verbose=0
+    )
     model.fit(X, y)
 
-    logging.info("Final model retrained on the full training set.")
+    logging.info("Final CatBoost model retrained on the full training set.")
     return model, df_processed
 
 
 def preprocess_test_set(df_test, encoding_type="one-hot"):
     """
     Applies the same preprocessing pipeline to the test dataset.
+
     Parameters:
         df_test (pd.DataFrame): Raw test dataset.
         encoding_type (str): "one-hot" or "ordinal" (use the same as training).
+
     Returns:
         pd.DataFrame: Preprocessed test set ready for prediction.
     """
-    # Note: The test set should undergo the same preprocessing steps.
+    # The test set undergoes the same preprocessing steps as the training set.
     df_processed = preprocess_data(df_test.copy(), scale_numeric=True, encoding_type=encoding_type)
 
-    # Since test set does not have the target, drop 'outcome' if present.
+    # Since the test set does not have the target, drop 'outcome' if present.
     if 'outcome' in df_processed.columns:
         df_processed = df_processed.drop(columns=['outcome'])
 
@@ -65,10 +76,10 @@ def main():
     # Load full training data
     df_train = load_data('CW1_train.csv')
 
-    # Retrain final model on full training data (using one-hot encoding as selected)
+    # Retrain final CatBoost model on full training data (using one-hot encoding)
     final_model, _ = retrain_final_model(df_train, encoding_type="one-hot")
 
-    # Load held-out test data (assumed to be provided as 'CW1_test.csv')
+    # Load held-out test data (assumed to be provided as 'CW1_test.csv' in the evaluation environment)
     try:
         df_test = pd.read_csv('CW1_test.csv')
         logging.info(f"Test data loaded successfully. Shape: {df_test.shape}")
