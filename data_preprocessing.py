@@ -84,33 +84,43 @@ def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type:
     """
     Preprocess the dataset with multiple steps:
       1. Filter out rows with physically impossible or nonsensical values.
-      2. Winsorize extreme values for key numeric columns.
+      2. Winsorize extreme values for key numeric columns (including depth, table, and a#/b# from EDA).
       3. Log-transform 'price' and 'carat' (creating 'price_log' and 'carat_log').
       4. Create 'volume' and interaction features.
-      5. Encode categorical variables using the specified encoding method.
-         encoding_type: "one-hot" or "ordinal"
-      6. Scale continuous numeric features.
+      5. Encode categorical variables using the specified encoding method ("one-hot" or "ordinal").
+      6. Optionally scale continuous numeric features.
+
     Parameters:
         df (pd.DataFrame): Raw dataset.
         scale_numeric (bool): Whether to scale continuous numeric features.
         encoding_type (str): Encoding method to use: "one-hot" or "ordinal".
+
     Returns:
         pd.DataFrame: Preprocessed dataset.
     """
     # 1. Filter rows with nonsensical values:
     # Dimensions (x, y, z) must be > 0 and < 15; depth and table must be > 0; price must be > 0.
     initial_shape = df.shape
-    df = df[(df['x'] > 0) & (df['x'] < 15) &
-            (df['y'] > 0) & (df['y'] < 15) &
-            (df['z'] > 0) & (df['z'] < 15) &
-            (df['depth'] > 0) &
-            (df['table'] > 0) &
-            (df['price'] > 0)]
+    df = df[
+        (df['x'] > 0) & (df['x'] < 15) &
+        (df['y'] > 0) & (df['y'] < 15) &
+        (df['z'] > 0) & (df['z'] < 15) &
+        (df['depth'] > 0) &
+        (df['table'] > 0) &
+        (df['price'] > 0)
+    ]
     logging.info(f"Filtered rows with nonsensical values. Shape went from {initial_shape} to {df.shape}")
 
-    # 2. Winsorize extreme values for key numeric columns
-    for col in ['price', 'carat', 'x', 'y', 'z']:
-        df = winsorize_column(df, col, percentile=0.995)
+    # 2. Winsorize extreme values for key numeric columns (based on EDA)
+    #    We now include depth, table, and a#/b# columns as well.
+    columns_to_winsorize = [
+        'price', 'carat', 'x', 'y', 'z', 'depth', 'table',
+        'a1','a2','a3','a4','a5','b1','b2','b3','b4','b5',
+        'a6','a7','a8','a9','a10','b6','b7','b8','b9','b10'
+    ]
+    for col in columns_to_winsorize:
+        if col in df.columns:
+            df = winsorize_column(df, col, percentile=0.995)
 
     # 3. Log-transform 'price' and 'carat'
     df['price_log'] = np.log(df['price'])
