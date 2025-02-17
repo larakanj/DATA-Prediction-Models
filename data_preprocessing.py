@@ -14,6 +14,12 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 def load_data(file_path: str) -> pd.DataFrame:
     """
     Load CSV data into a pandas DataFrame.
+
+    Parameters:
+      file_path (str): Path to the CSV file.
+
+    Returns:
+      pd.DataFrame: Loaded DataFrame.
     """
     try:
         df = pd.read_csv(file_path)
@@ -26,7 +32,16 @@ def load_data(file_path: str) -> pd.DataFrame:
 
 def merge_rare_categories(df: pd.DataFrame, cat_columns: list, threshold: int = 50) -> pd.DataFrame:
     """
-    Merge rare categories in categorical columns into a single category 'Other' if their count is below the threshold.
+    Merge rare categories in the specified categorical columns into a single category 'Other'
+    if their count is below the threshold.
+
+    Parameters:
+      df (pd.DataFrame): The input DataFrame.
+      cat_columns (list): List of categorical column names.
+      threshold (int): Minimum count required to keep a category.
+
+    Returns:
+      pd.DataFrame: DataFrame with rare categories merged.
     """
     for col in cat_columns:
         if col in df.columns:
@@ -45,6 +60,14 @@ def merge_rare_categories(df: pd.DataFrame, cat_columns: list, threshold: int = 
 def winsorize_column(df: pd.DataFrame, col: str, percentile: float = 0.995) -> pd.DataFrame:
     """
     Winsorize (cap) extreme values in a column at the specified upper percentile.
+
+    Parameters:
+      df (pd.DataFrame): The input DataFrame.
+      col (str): Column name.
+      percentile (float): Upper percentile at which to cap values.
+
+    Returns:
+      pd.DataFrame: DataFrame with the specified column winsorized.
     """
     if col not in df.columns:
         logging.warning(f"Column '{col}' not found for winsorization.")
@@ -60,6 +83,14 @@ def winsorize_column(df: pd.DataFrame, col: str, percentile: float = 0.995) -> p
 def ordinal_encode(df: pd.DataFrame, col: str, mapping: dict) -> pd.DataFrame:
     """
     Ordinally encode a categorical column using the provided mapping.
+
+    Parameters:
+      df (pd.DataFrame): The input DataFrame.
+      col (str): Column name.
+      mapping (dict): Mapping of original categories to ordinal integers.
+
+    Returns:
+      pd.DataFrame: DataFrame with the column ordinally encoded.
     """
     if col in df.columns:
         df[col] = df[col].map(mapping)
@@ -71,8 +102,14 @@ def ordinal_encode(df: pd.DataFrame, col: str, mapping: dict) -> pd.DataFrame:
 
 def scale_features_inplace(df: pd.DataFrame, continuous_cols: list) -> StandardScaler:
     """
-    Scale continuous numeric features using StandardScaler, update the DataFrame inplace,
-    and return the fitted scaler object.
+    Scale continuous numeric features using StandardScaler. The DataFrame is updated in-place.
+
+    Parameters:
+      df (pd.DataFrame): The input DataFrame.
+      continuous_cols (list): List of continuous column names to scale.
+
+    Returns:
+      StandardScaler: The fitted scaler.
     """
     scaler = StandardScaler()
     df[continuous_cols] = scaler.fit_transform(df[continuous_cols])
@@ -80,26 +117,28 @@ def scale_features_inplace(df: pd.DataFrame, continuous_cols: list) -> StandardS
     return scaler
 
 
-def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type: str = "one-hot") -> pd.DataFrame:
+def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type: str = "one-hot",
+                    skip_merge: bool = False) -> pd.DataFrame:
     """
-    Preprocess the dataset with multiple steps:
+    Preprocess the dataset through multiple steps:
       1. Filter out rows with physically impossible or nonsensical values.
-      2. Winsorize extreme values for key numeric columns (including depth, table, and a#/b# from EDA).
-      3. Log-transform 'price' and 'carat' (creating 'price_log' and 'carat_log').
-      4. Create 'volume' and interaction features.
-      5. Encode categorical variables using the specified encoding method ("one-hot" or "ordinal").
-      6. Optionally scale continuous numeric features.
+      2. (Optional) Merge rare categories (unless skip_merge is True).
+      3. Winsorize extreme values for key numeric columns.
+      4. Log-transform 'price' and 'carat' (creating 'price_log' and 'carat_log').
+      5. Create new features: 'volume', 'carat_depth', 'carat_log_volume'.
+      6. Encode categorical variables using either one-hot or ordinal encoding.
+      7. Optionally scale continuous numeric features.
 
     Parameters:
-        df (pd.DataFrame): Raw dataset.
-        scale_numeric (bool): Whether to scale continuous numeric features.
-        encoding_type (str): Encoding method to use: "one-hot" or "ordinal".
+      df (pd.DataFrame): Raw dataset.
+      scale_numeric (bool): Whether to scale continuous numeric features.
+      encoding_type (str): Encoding method ('one-hot' or 'ordinal').
+      skip_merge (bool): If True, skip the internal merging of rare categories.
 
     Returns:
-        pd.DataFrame: Preprocessed dataset.
+      pd.DataFrame: The preprocessed DataFrame.
     """
-    # 1. Filter rows with nonsensical values:
-    # Dimensions (x, y, z) must be > 0 and < 15; depth and table must be > 0; price must be > 0.
+    # 1. Filter out rows with invalid values.
     initial_shape = df.shape
     df = df[
         (df['x'] > 0) & (df['x'] < 15) &
@@ -108,27 +147,33 @@ def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type:
         (df['depth'] > 0) &
         (df['table'] > 0) &
         (df['price'] > 0)
-    ]
+        ]
     logging.info(f"Filtered rows with nonsensical values. Shape went from {initial_shape} to {df.shape}")
 
-    # 2. Winsorize extreme values for key numeric columns (based on EDA)
-    #    We now include depth, table, and a#/b# columns as well.
+    # 2. (Optional) Merge rare categories if skip_merge is False.
+    if not skip_merge:
+        categorical_cols = ['cut', 'color', 'clarity']
+        df = merge_rare_categories(df, categorical_cols, threshold=50)
+    else:
+        logging.info("skip_merge=True: Skipping merging of rare categories.")
+
+    # 3. Winsorize extreme values for key numeric columns.
     columns_to_winsorize = [
         'price', 'carat', 'x', 'y', 'z', 'depth', 'table',
-        'a1','a2','a3','a4','a5','b1','b2','b3','b4','b5',
-        'a6','a7','a8','a9','a10','b6','b7','b8','b9','b10'
+        'a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'b3', 'b4', 'b5',
+        'a6', 'a7', 'a8', 'a9', 'a10', 'b6', 'b7', 'b8', 'b9', 'b10'
     ]
     for col in columns_to_winsorize:
         if col in df.columns:
             df = winsorize_column(df, col, percentile=0.995)
 
-    # 3. Log-transform 'price' and 'carat'
+    # 4. Log-transform 'price' and 'carat'
     df['price_log'] = np.log(df['price'])
     logging.info("Applied log transformation to 'price' to create 'price_log'.")
     df['carat_log'] = np.log(df['carat'])
     logging.info("Applied log transformation to 'carat' to create 'carat_log'.")
 
-    # 4. Create 'volume' feature and interaction features
+    # 5. Create new features: 'volume', 'carat_depth', 'carat_log_volume'
     df['volume'] = df['x'] * df['y'] * df['z']
     logging.info("Created 'volume' feature as x * y * z.")
     df['carat_depth'] = df['carat'] * df['depth']
@@ -136,12 +181,10 @@ def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type:
     df['carat_log_volume'] = df['carat_log'] * df['volume']
     logging.info("Created interaction feature 'carat_log_volume' = carat_log * volume.")
 
-    # 5. Encode categorical variables
+    # 6. Encode categorical variables
     categorical_cols = ['cut', 'color', 'clarity']
-    df = merge_rare_categories(df, categorical_cols, threshold=50)
-
     if encoding_type.lower() == "ordinal":
-        # Define ordinal mappings
+        # Define ordinal mappings.
         cut_mapping = {'Fair': 1, 'Good': 2, 'Very Good': 3, 'Premium': 4, 'Ideal': 5}
         color_mapping = {'J': 1, 'I': 2, 'H': 3, 'G': 4, 'F': 5, 'E': 6, 'D': 7}
         clarity_mapping = {'I1': 1, 'SI2': 2, 'SI1': 3, 'VS2': 4, 'VS1': 5, 'VVS2': 6, 'VVS1': 7, 'IF': 8}
@@ -155,17 +198,14 @@ def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type:
         logging.error(f"Invalid encoding_type '{encoding_type}'. Use 'one-hot' or 'ordinal'.")
         sys.exit(1)
 
-    # 6. Optionally scale continuous numeric features
+    # 7. Optionally scale continuous numeric features
     if scale_numeric:
-        # Identify all numeric columns
         numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
-        # Exclude the target 'outcome'
         if 'outcome' in numeric_cols:
             numeric_cols.remove('outcome')
-        # Exclude binary columns (one-hot encoded) by checking for exactly 2 unique values
+        # Exclude binary columns (one-hot encoded) by checking for exactly 2 unique values.
         continuous_cols = [col for col in numeric_cols if df[col].nunique() > 2]
         scaler = scale_features_inplace(df, continuous_cols)
-        # Store the fitted scaler to disk for future use
         joblib.dump(scaler, f'scaler_{encoding_type.lower()}.joblib')
         logging.info(f"Stored the fitted scaler as 'scaler_{encoding_type.lower()}.joblib'.")
 
@@ -175,6 +215,15 @@ def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type:
 def final_split(df: pd.DataFrame, target: str = 'outcome', test_size: float = 0.2, random_state: int = 123) -> tuple:
     """
     Split the preprocessed dataset into training and validation sets.
+
+    Parameters:
+      df (pd.DataFrame): The preprocessed DataFrame.
+      target (str): The name of the target column.
+      test_size (float): Proportion of the dataset to include in the test split.
+      random_state (int): Random state for reproducibility.
+
+    Returns:
+      tuple: (X_train, X_test, y_train, y_test)
     """
     if target not in df.columns:
         logging.error(f"Target column '{target}' not found in the DataFrame.")
@@ -191,6 +240,14 @@ def final_split(df: pd.DataFrame, target: str = 'outcome', test_size: float = 0.
 def evaluate_model(X, y, cv: int = 5) -> float:
     """
     Train a Linear Regression model using cross-validation and return the average R² score.
+
+    Parameters:
+      X (pd.DataFrame): Features.
+      y (pd.Series): Target variable.
+      cv (int): Number of cross-validation folds.
+
+    Returns:
+      float: Average R² score across folds.
     """
     model = LinearRegression()
     scores = cross_val_score(model, X, y, cv=cv, scoring='r2')
