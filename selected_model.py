@@ -4,8 +4,7 @@ import pandas as pd
 import numpy as np
 from catboost import CatBoostRegressor
 
-# We rely on your data_preprocessing.py for loading and preprocessing.
-# Make sure that data_preprocessing.preprocess_data supports a skip_merge parameter.
+
 try:
     from data_preprocessing import load_data, preprocess_data
 except ImportError:

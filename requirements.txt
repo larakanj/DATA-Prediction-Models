@@ -1,8 +1,9 @@
-pandas
 numpy
+pandas
 scikit-learn
+joblib
 matplotlib
 seaborn
+catboost
 xgboost
 lightgbm
-catboost

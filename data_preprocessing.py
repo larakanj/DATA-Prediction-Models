@@ -5,7 +5,7 @@ import numpy as np
 from sklearn.model_selection import train_test_split, cross_val_score
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression
-import joblib  # For storing the scaler
+import joblib
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -14,10 +14,8 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 def load_data(file_path: str) -> pd.DataFrame:
     """
     Load CSV data into a pandas DataFrame.
-
     Parameters:
       file_path (str): Path to the CSV file.
-
     Returns:
       pd.DataFrame: Loaded DataFrame.
     """
@@ -34,12 +32,10 @@ def merge_rare_categories(df: pd.DataFrame, cat_columns: list, threshold: int = 
     """
     Merge rare categories in the specified categorical columns into a single category 'Other'
     if their count is below the threshold.
-
     Parameters:
       df (pd.DataFrame): The input DataFrame.
       cat_columns (list): List of categorical column names.
       threshold (int): Minimum count required to keep a category.
-
     Returns:
       pd.DataFrame: DataFrame with rare categories merged.
     """
@@ -60,12 +56,10 @@ def merge_rare_categories(df: pd.DataFrame, cat_columns: list, threshold: int = 
 def winsorize_column(df: pd.DataFrame, col: str, percentile: float = 0.995) -> pd.DataFrame:
     """
     Winsorize (cap) extreme values in a column at the specified upper percentile.
-
     Parameters:
       df (pd.DataFrame): The input DataFrame.
       col (str): Column name.
       percentile (float): Upper percentile at which to cap values.
-
     Returns:
       pd.DataFrame: DataFrame with the specified column winsorized.
     """
@@ -83,12 +77,10 @@ def winsorize_column(df: pd.DataFrame, col: str, percentile: float = 0.995) -> p
 def ordinal_encode(df: pd.DataFrame, col: str, mapping: dict) -> pd.DataFrame:
     """
     Ordinally encode a categorical column using the provided mapping.
-
     Parameters:
       df (pd.DataFrame): The input DataFrame.
       col (str): Column name.
       mapping (dict): Mapping of original categories to ordinal integers.
-
     Returns:
       pd.DataFrame: DataFrame with the column ordinally encoded.
     """
@@ -103,11 +95,9 @@ def ordinal_encode(df: pd.DataFrame, col: str, mapping: dict) -> pd.DataFrame:
 def scale_features_inplace(df: pd.DataFrame, continuous_cols: list) -> StandardScaler:
     """
     Scale continuous numeric features using StandardScaler. The DataFrame is updated in-place.
-
     Parameters:
       df (pd.DataFrame): The input DataFrame.
       continuous_cols (list): List of continuous column names to scale.
-
     Returns:
       StandardScaler: The fitted scaler.
     """
@@ -134,7 +124,6 @@ def preprocess_data(df: pd.DataFrame, scale_numeric: bool = True, encoding_type:
       scale_numeric (bool): Whether to scale continuous numeric features.
       encoding_type (str): Encoding method ('one-hot' or 'ordinal').
       skip_merge (bool): If True, skip the internal merging of rare categories.
-
     Returns:
       pd.DataFrame: The preprocessed DataFrame.
     """
